@@ -184,6 +184,10 @@ pub enum Error {
     #[error("No authentication method")]
     NoAuthMethod,
 
+    /// The server requests a password change (RFC 4252 section 8).
+    #[error("SSH password change required")]
+    PasswordChangeRequired(client::PasswordChangeRequest),
+
     #[error("Channel send error")]
     SendError,
 

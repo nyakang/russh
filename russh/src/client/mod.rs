@@ -126,6 +126,7 @@ impl Drop for Session {
 #[allow(clippy::large_enum_variant)]
 enum Reply {
     AuthSuccess,
+    PasswordChangeRequired(PasswordChangeRequest),
     AuthFailure {
         proceed_with_methods: MethodSet,
         partial_success: bool,
@@ -311,6 +312,17 @@ pub struct Prompt {
     pub echo: bool,
 }
 
+/// Server-provided text for a password change. Treat it as untrusted display text.
+pub struct PasswordChangeRequest {
+    pub prompt: String,
+}
+
+impl std::fmt::Debug for PasswordChangeRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PasswordChangeRequest(<redacted>)")
+    }
+}
+
 #[derive(Debug)]
 pub struct RemoteDisconnectInfo {
     pub reason_code: crate::Disconnect,
@@ -372,7 +384,8 @@ impl<H: Handler> Handle<H> {
         self.wait_recv_reply().await
     }
 
-    /// Perform password-based SSH authentication.
+    /// Perform password-based SSH authentication. A server requesting a new
+    /// password returns [`crate::Error::PasswordChangeRequired`].
     pub async fn authenticate_password<U: Into<String>, P: Into<String>>(
         &mut self,
         user: U,
@@ -384,6 +397,27 @@ impl<H: Handler> Handle<H> {
                 user,
                 method: auth::Method::Password {
                     password: password.into(),
+                },
+            })
+            .await
+            .map_err(|_| crate::Error::SendError)?;
+        self.wait_recv_reply().await
+    }
+
+    /// Respond to [`crate::Error::PasswordChangeRequired`] on the same connection.
+    /// The server can repeat the request if its policy rejects the new password.
+    pub async fn authenticate_password_change(
+        &mut self,
+        user: impl Into<String>,
+        password: impl Into<String>,
+        new_password: impl Into<String>,
+    ) -> Result<AuthResult, crate::Error> {
+        self.sender
+            .send(Msg::Authenticate {
+                user: user.into(),
+                method: auth::Method::PasswordChange {
+                    password: password.into(),
+                    new_password: new_password.into(),
                 },
             })
             .await
@@ -476,6 +510,9 @@ impl<H: Handler> Handle<H> {
     async fn wait_recv_reply(&mut self) -> Result<AuthResult, crate::Error> {
         loop {
             match self.receiver.recv().await {
+                Some(Reply::PasswordChangeRequired(request)) => {
+                    return Err(crate::Error::PasswordChangeRequired(request));
+                }
                 Some(Reply::AuthSuccess) => return Ok(AuthResult::Success),
                 Some(Reply::AuthFailure {
                     proceed_with_methods: remaining_methods,
@@ -2424,6 +2461,57 @@ mod tests {
         assert!(matches!(reply.try_recv(), Ok(Ok(()))));
         assert!(session.common.encrypted.as_ref().unwrap().write.is_empty());
         assert!(session.open_global_requests.is_empty());
+    }
+
+    #[tokio::test]
+    async fn password_change_request_consumes_only_the_pending_password_reply() {
+        let (mut session, _sender, mut replies) = keyboard_interactive_session();
+        session.pending_auth_requests = 0;
+        let mut packet = vec![msg::USERAUTH_INFO_REQUEST_OR_USERAUTH_PK_OK];
+        "expired".encode(&mut packet).unwrap();
+        "en".encode(&mut packet).unwrap();
+        for method in [
+            crate::auth::Method::Password {
+                password: String::new(),
+            },
+            crate::auth::Method::PasswordChange {
+                password: String::new(),
+                new_password: String::new(),
+            },
+        ] {
+            assert!(
+                session
+                    .write_auth_request_if_needed("alice", method)
+                    .unwrap()
+            );
+            session
+                .process_packet(&mut TestHandler, &packet)
+                .await
+                .unwrap();
+            assert_eq!(session.pending_auth_requests, 0);
+            assert!(session.common.auth_method.is_none());
+            let Reply::PasswordChangeRequired(request) = replies.try_recv().unwrap() else {
+                panic!()
+            };
+            assert_eq!(request.prompt, "expired");
+            assert!(!format!("{request:?}").contains("expired"));
+        }
+        session
+            .write_auth_request_if_needed(
+                "alice",
+                crate::auth::Method::Password {
+                    password: String::new(),
+                },
+            )
+            .unwrap();
+        packet.push(0);
+        assert!(
+            session
+                .process_packet(&mut TestHandler, &packet)
+                .await
+                .is_err()
+        );
+        assert!(replies.try_recv().is_err());
     }
 
     #[tokio::test]

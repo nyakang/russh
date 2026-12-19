@@ -1,5 +1,19 @@
 # NyaTerm fork notes
 
+## 2026-12-19 SSH password change during authentication
+
+NyaTerm issue #1578. On branch `nyaterm` after `4e622284`, handle message
+60 during password authentication as RFC 4252 section 8. Previously the
+password caller could time out waiting for a reply. Return a typed change
+request with a redacted prompt and allow an explicit response on the same
+connection. The caller owns user consent and confirmation. Both password
+buffers in the authentication method are zeroized on drop.
+
+Validated on Linux with Rust 1.91.0. `cargo fmt --all -- --check` passed and
+`cargo test --locked -p russh --lib --features des,dsa` passed all 271 tests,
+including request accounting, repeated challenges, malformed payload rejection,
+wire encoding and redacted debug output.
+
 ## 2026-12-14 short RSA host-key verification (PR #2)
 
 The upstream feature rename left the verifier and its tests behind the old

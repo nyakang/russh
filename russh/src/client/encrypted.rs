@@ -275,6 +275,31 @@ impl Session {
                                 return Ok(());
                             }
 
+                            // RFC 4252 section 8 shares message number 60 with PK_OK and
+                            // INFO_REQUEST. A change request consumes one password attempt.
+                            if matches!(
+                                self.common.auth_method,
+                                Some(
+                                    auth::Method::Password { .. }
+                                        | auth::Method::PasswordChange { .. }
+                                )
+                            ) {
+                                let prompt = map_err!(String::decode(&mut r))?;
+                                let _language = map_err!(String::decode(&mut r))?;
+                                map_err!(ensure_end(&r))?;
+                                self.pending_auth_requests = self
+                                    .pending_auth_requests
+                                    .checked_sub(1)
+                                    .ok_or(crate::Error::Inconsistent)?;
+                                self.common.auth_method = None;
+                                self.sender
+                                    .send(Reply::PasswordChangeRequired(
+                                        super::PasswordChangeRequest { prompt },
+                                    ))
+                                    .map_err(|_| crate::Error::SendError)?;
+                                return Ok(());
+                            }
+
                             // continue with userauth_pk_ok
                             match self.common.auth_method.take() {
                                 Some(auth_method @ auth::Method::PublicKey { .. }) => {
@@ -1284,6 +1309,27 @@ mod tests {
     }
 
     #[test]
+    fn password_change_encodes_both_fields_and_redacts_debug() {
+        let mut enc = test_encrypted();
+        let method = auth::Method::PasswordChange {
+            password: "old-fixture".into(),
+            new_password: "new-fixture".into(),
+        };
+        assert!(!format!("{method:?}").contains("fixture"));
+        assert!(enc.write_auth_request("alice", &method).unwrap());
+        let packets = payloads(&enc.write);
+        let mut r = Decoder::new(packets[0]).unwrap();
+        assert_eq!(u8::decode(&mut r).unwrap(), msg::USERAUTH_REQUEST);
+        for field in ["alice", "ssh-connection", "password"] {
+            assert_eq!(String::decode(&mut r).unwrap(), field);
+        }
+        assert_eq!(u8::decode(&mut r).unwrap(), 1);
+        assert!(String::decode(&mut r).unwrap() == "old-fixture");
+        assert!(String::decode(&mut r).unwrap() == "new-fixture");
+        ensure_end(&r).unwrap();
+    }
+
+    #[test]
     fn write_auth_request_encodes_gssapi_with_mic() {
         let krb5_oid = b"\x06\x09\x2a\x86\x48\x86\xf7\x12\x01\x02\x02".to_vec();
         let mut encrypted = test_encrypted();
@@ -1537,12 +1583,17 @@ impl Encrypted {
                     "none".encode(&mut self.write)?;
                     true
                 }
-                auth::Method::Password { ref password } => {
+                auth::Method::Password { ref password }
+                | auth::Method::PasswordChange { ref password, .. } => {
                     user.encode(&mut self.write)?;
                     "ssh-connection".encode(&mut self.write)?;
                     "password".encode(&mut self.write)?;
-                    0u8.encode(&mut self.write)?;
+                    let change = matches!(auth_method, auth::Method::PasswordChange { .. });
+                    change.encode(&mut self.write)?;
                     password.encode(&mut self.write)?;
+                    if let auth::Method::PasswordChange { new_password, .. } = auth_method {
+                        new_password.encode(&mut self.write)?;
+                    }
                     true
                 }
                 auth::Method::PublicKey { ref key } => {

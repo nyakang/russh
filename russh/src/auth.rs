@@ -277,6 +277,10 @@ pub enum Method {
     Password {
         password: String,
     },
+    PasswordChange {
+        password: String,
+        new_password: String,
+    },
     PublicKey {
         key: PrivateKeyWithHashAlg,
     },
@@ -308,8 +312,16 @@ pub enum Method {
 
 impl Drop for Method {
     fn drop(&mut self) {
-        if let Method::Password { password } = self {
-            password.zeroize();
+        match self {
+            Method::Password { password } => password.zeroize(),
+            Method::PasswordChange {
+                password,
+                new_password,
+            } => {
+                password.zeroize();
+                new_password.zeroize();
+            }
+            _ => {}
         }
     }
 }
@@ -318,6 +330,7 @@ impl std::fmt::Debug for Method {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Method::None => f.write_str("None"),
+            Method::PasswordChange { .. } => f.write_str("PasswordChange(<redacted>)"),
             Method::Password { .. } => f
                 .debug_struct("Password")
                 .field("password", &"<redacted>")

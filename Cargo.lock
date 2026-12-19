@@ -2745,6 +2745,9 @@ dependencies = [
  "sha3",
  "shell-escape",
  "signature",
+ "sm2",
+ "sm3",
+ "sm4",
  "sntrup-kem",
  "spki",
  "ssh-encoding",
@@ -3095,6 +3098,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "sm2"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a9d91aad47b30a5a5011032bed8d4b4192d7d5174ab3ed3e4dd22341ba8a5ac"
+dependencies = [
+ "der",
+ "elliptic-curve",
+ "fiat-crypto",
+ "primefield",
+ "primeorder",
+ "rand_core 0.10.1",
+ "rfc6979",
+ "signature",
+ "sm3",
+]
+
+[[package]]
+name = "sm3"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da6a89ba31723d185fd7413b98c576a575f356d9b84729d8ecb6ead60000a5b6"
+dependencies = [
+ "digest 0.11.3",
+]
+
+[[package]]
+name = "sm4"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff2d621883cdeeaee6759d39f4bc8cd314b29db72b6ac3d6714b31422512ee11"
+dependencies = [
+ "cipher",
+]
+
+[[package]]
 name = "smallvec"
 version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3164,9 +3202,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-derive"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bbc661142a1aa08348e3a44998431cf38fcd253e31209152b8a15d56583cae0"
+checksum = "1f3ee6c86c2c0ca12fb0d6e0ab534b17fb477ea4a9c80444b5c029f801b925fe"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3175,9 +3213,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-encoding"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19ad4cd75a291e8d11849c57006442be90b7c871e2c0e7ea69ccadd5c44adc3b"
+checksum = "9e3fce4dfaa4d4a2ea59d9d7deb463460fb8c0419acd0ca8614578c737fd219f"
 dependencies = [
  "base64ct",
  "bytes",
@@ -3192,8 +3230,7 @@ dependencies = [
 [[package]]
 name = "ssh-key"
 version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6bea0e1abf950d9a4512167530a3610fedd97c2c818ef5e14063ee2a4655a27"
+source = "git+https://github.com/nyakang/ssh-key?rev=525d856d6259af253a35f0c66af7a72a73106a68#525d856d6259af253a35f0c66af7a72a73106a68"
 dependencies = [
  "argon2",
  "bcrypt-pbkdf",
@@ -3214,6 +3251,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.1",
  "signature",
+ "sm2",
  "ssh-cipher",
  "ssh-encoding",
  "zeroize",

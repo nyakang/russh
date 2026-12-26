@@ -307,3 +307,12 @@ replacing an encrypted key with a plaintext PKCS#8 key while retaining a saved
 passphrase caused an unnecessary decryption failure. The generated SM2 regression
 covers this case; both focused PKCS#8 tests pass on Linux x86_64. Library Clippy
 also passed for the extension implementation.
+
+## 2026-12-26 upstream synchronization
+
+Branch nyaterm follows upstream 44cdd087752f990b02e32ed6558c39050d3bc715.
+Previous head 59e47e36df512753b17d11683b2d131c76391f81 is retained at backup/nyaterm-sync-20261226-59e47e36df51.
+
+Update to 0.67.1 with the stable ssh-key 0.7.1 fork. Keep the explicit server channel policies and NyaTerm authentication methods.
+
+Validation on Linux x86_64 with Rust 1.91.0. Library tests with des,dsa (294 passed, one ignored), library Clippy and package formatting passed.
